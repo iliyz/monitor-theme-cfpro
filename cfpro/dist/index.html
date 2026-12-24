@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Monitor</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+          body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: #f4f5f7; color: #333; margin: 0; padding: 20px; }
+          .container { max-width: 1200px; margin: 0 auto; }
+          
+          .group-header { font-size: 18px; font-weight: 600; color: #444; margin: 25px 0 15px 5px; border-left: 4px solid #3b82f6; padding-left: 10px; }
+          .grid-container { display: grid; grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); gap: 15px; }
+          
+          .vps-card { display: flex; justify-content: space-between; align-items: stretch; background: white; padding: 18px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); text-decoration: none; color: inherit; border: 1px solid transparent; transition: all 0.2s ease; }
+          .vps-card:hover { border-color: #e5e7eb; transform: translateY(-2px); box-shadow: 0 8px 15px rgba(0,0,0,0.08); }
+          .card-left { flex: 0 0 180px; display: flex; flex-direction: column; justify-content: center; }
+          .card-title { display: flex; align-items: center; margin-bottom: 4px; }
+          .card-title-text { font-weight: 600; }
+          .status-dot { width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; flex-shrink:0; }
+          .card-meta { font-size: 12px; color: #6b7280; margin-bottom: 3px; }
+          .card-badges { margin-top: 10px; display: flex; gap: 5px; flex-wrap: wrap; }
+          .badge { padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; color: white; }
+          .badge-bw { background: #3b82f6; } .badge-tf { background: #10b981; } .badge-v4 { background: #a855f7; } .badge-v6 { background: #ec4899; }
+          
+          .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; }
+          .admin-btn { padding: 8px 16px; background: #3b82f6; color: white; text-decoration: none; border-radius: 6px; font-size: 14px; font-weight:bold; }
+          
+          /* 排行榜 Modal CSS */
+          .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; overflow-y: auto; backdrop-filter: blur(4px); }
+          .modal-content { background: white; padding: 20px; border-radius: 12px; margin: 40px auto; position: relative; max-height: 85vh; overflow-y: auto; box-sizing: border-box; box-shadow: 0 10px 25px rgba(0,0,0,0.2); }
+          .theme2 .modal-content, .theme5 .modal-content { background: #161b22; color: #c9d1d9; border: 1px solid #30363d; }
+          
+          /* 上下两行自适应 Grid CSS */
+          .global-stats { display: flex; flex-direction: column; gap: 15px; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.03); margin-bottom: 30px; text-align: center; box-sizing: border-box; width: 100%; }
+          .stats-row { display: flex; justify-content: center; width: 100%; align-items: center; }
+          .stats-row.bottom-row { border-top: 1px dashed rgba(150,150,150,0.2); padding-top: 15px; }
+          .stats-row .g-item { flex: 1; border-right: 1px dashed rgba(150,150,150,0.2); min-width: 0; box-sizing: border-box; position: relative; padding: 0 10px; }
+          .stats-row .g-item:last-child { border-right: none; }
+          .theme2 .stats-row .g-item, .theme5 .stats-row .g-item, .theme2 .stats-row.bottom-row, .theme5 .stats-row.bottom-row { border-color: rgba(255,255,255,0.1); }
+          .g-val { font-size: 22px; font-weight: bold; color: #111; margin: 8px 0; line-height: 1.2; word-break: break-word; white-space: normal; }
+          .g-label { font-size: 13px; color: #666; white-space: normal; line-height: 1.4; }
+          .g-sub { font-size: 12px; color: #999; white-space: normal; line-height: 1.4; }
+          
+          @media (max-width: 800px) { 
+            .grid-container { grid-template-columns: 1fr; } .vps-card { flex-direction: column; } .card-right { padding-left: 0; border-left: none; border-top: 1px solid #f0f0f0; margin-top: 15px; padding-top: 15px; } .header { flex-direction: column; align-items: flex-start; gap: 15px;} .header-right { width:100%; justify-content: space-between;} 
+            .stats-row { flex-direction: column; gap: 15px; } 
+            .stats-row .g-item { border-right: none !important; border-bottom: 1px dashed rgba(150,150,150,0.2); padding-bottom: 15px; } 
+            .stats-row .g-item:last-child { border-bottom: none; padding-bottom: 0; }
+            .stats-row.bottom-row { border-top: none; padding-top: 0; }
+          }
+          
+          
+      body.theme2 { background-color: #0d1117; color: #c9d1d9; }
+      .theme2 .vps-card, .theme2 .global-stats, .theme2 .header-card, .theme2 .chart-card { background: #161b22; color: #c9d1d9; box-shadow: 0 4px 6px rgba(0,0,0,0.4); border: 1px solid #30363d; }
+      .theme2 .vps-card:hover { border-color: #8b949e; }
+      .theme2 .group-header { color: #58a6ff; border-left-color: #58a6ff; }
+      .theme2 .stat-val, .theme2 .g-val { color: #fff; }
+      .theme2 .stat-label, .theme2 .g-label, .theme2 .g-sub, .theme2 .card-meta { color: #8b949e; }
+      .theme2 .stat-bar, .theme2 .stat-bar-full { background: #21262d; }
+      .theme2 .divider { background: #30363d; }
+      .theme2 .card-title { color: #fff; }
+      .theme2 .view-controls { background: #0d1117; border: 1px solid #30363d; }
+      .theme2 .toggle-btn { color: #8b949e; }
+      .theme2 .toggle-btn:hover { color: #c9d1d9; }
+      .theme2 .toggle-btn.active { background: #21262d; color: #58a6ff; border: 1px solid #30363d; }
+      .theme2 .custom-table { background: #161b22; color: #c9d1d9; border: 1px solid #30363d; box-shadow: none; }
+      .theme2 .custom-table th { background: #0d1117; color: #8b949e; border-bottom-color: #30363d; }
+      .theme2 .custom-table td { border-bottom-color: #30363d; }
+      .theme2 .custom-table tr:hover { background: #21262d; }
+      .theme2 .filter-tag { background: #161b22; color: #c9d1d9; border-color: #30363d; }
+
+      body.theme3 { background-color: #fef08a; color: #000; font-weight: 500; }
+      .theme3 .vps-card, .theme3 .global-stats, .theme3 .header-card, .theme3 .chart-card { background: #fff; border: 3px solid #000; border-radius: 0; box-shadow: 6px 6px 0px #000; transition: transform 0.1s, box-shadow 0.1s; }
+      .theme3 .vps-card:hover { transform: translate(2px, 2px); box-shadow: 4px 4px 0px #000; border-color: #000; }
+      .theme3 .group-header { color: #000; border-left: none; border-bottom: 4px solid #000; padding-left: 0; display: inline-block; font-size: 22px; font-weight: 900; text-transform: uppercase; }
+      .theme3 .stat-bar, .theme3 .stat-bar-full { background: #e5e5e5; border: 1px solid #000; }
+      .theme3 .stat-bar > div, .theme3 .stat-bar-full > div { border-right: 1px solid #000; }
+      .theme3 .badge { border: 1px solid #000; border-radius: 0; }
+      .theme3 .stat-val, .theme3 .g-val, .theme3 .card-title { font-weight: 900; color: #000; }
+      .theme3 .custom-table, .theme3 .filter-tag { background: #fff; border: 3px solid #000; border-radius: 0; box-shadow: 6px 6px 0px #000; }
+
+      body.theme4 { background: linear-gradient(45deg, #4facfe 0%, #00f2fe 100%); background-attachment: fixed; color: #fff; }
+      .theme4 .vps-card, .theme4 .global-stats, .theme4 .header-card, .theme4 .chart-card { background: rgba(255, 255, 255, 0.2); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.4); box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.1); color: #fff; }
+      .theme4 .vps-card:hover { background: rgba(255, 255, 255, 0.3); border-color: rgba(255, 255, 255, 0.8); }
+      .theme4 .group-header { color: #fff; border-left-color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,0.2); }
+      .theme4 .stat-val, .theme4 .g-val, .theme4 .card-title { color: #fff; }
+      .theme4 .stat-label, .theme4 .g-label, .theme4 .g-sub, .theme4 .card-meta { color: rgba(255,255,255,0.8); }
+      .theme4 .stat-bar, .theme4 .stat-bar-full { background: rgba(0,0,0,0.2); }
+      .theme4 .divider { background: rgba(255,255,255,0.2); }
+      .theme4 .custom-table, .theme4 .filter-tag { background: rgba(255, 255, 255, 0.2); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.4); box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.1); color: #fff; }
+      .theme4 .custom-table th, .theme4 .custom-table tr:hover { background: rgba(0,0,0,0.1); color:#fff;}
+      .theme4 .os-text { color: #eee; }
+
+      body.theme5 { background-color: #050505; color: #0ff; font-family: 'Courier New', Courier, monospace; }
+      .theme5 .vps-card, .theme5 .global-stats, .theme5 .header-card, .theme5 .chart-card { background: #0b0c10; border: 1px solid #f0f; border-radius: 0; box-shadow: 0 0 10px rgba(255, 0, 255, 0.2); color: #fff; }
+      .theme5 .vps-card:hover { box-shadow: 0 0 20px rgba(0, 255, 255, 0.5); border-color: #0ff; }
+      .theme5 .group-header { color: #f0f; border-left: 5px solid #0ff; text-shadow: 0 0 5px #f0f; }
+      .theme5 .stat-val, .theme5 .g-val, .theme5 .card-title { color: #0ff; text-shadow: 0 0 5px #0ff; }
+      .theme5 .stat-label, .theme5 .g-label, .theme5 .g-sub, .theme5 .card-meta { color: #f0f; }
+      .theme5 .stat-bar, .theme5 .stat-bar-full { background: #222; border: 1px solid #f0f; border-radius: 0; }
+      .theme5 .stat-bar > div, .theme5 .stat-bar-full > div { background: #0ff !important; box-shadow: 0 0 10px #0ff; border-radius: 0; }
+      .theme5 .divider { background: #333; }
+      .theme5 .badge-bw { background: #f0f; box-shadow: 0 0 5px #f0f; }
+      .theme5 .badge-tf { background: #0ff; color:#000; box-shadow: 0 0 5px #0ff; }
+      .theme5 .custom-table, .theme5 .filter-tag { background: #0b0c10; border: 1px solid #f0f; border-radius: 0; box-shadow: 0 0 10px rgba(255, 0, 255, 0.2); color: #fff; }
+      .theme5 .custom-table th { background: #111; color: #f0f; border-color: #333; }
+      .theme5 .custom-table td { border-color: #333; }
+      .theme5 .custom-table tr:hover { background: #222; }
+
+      
+      .ping-box { font-size:11px; margin-top:10px; display:flex; gap:10px; padding: 6px 8px; border-radius: 4px; flex-wrap:wrap; background: rgba(150,150,150,0.1); border: 1px solid rgba(150,150,150,0.2); }
+      .chart-full { grid-column: 1 / -1; }
+      .chart-full canvas { max-height: 250px !important; }
+
+      
+
+      .view-controls { display: flex; gap: 8px; background: rgba(0,0,0,0.05); padding: 4px; border-radius: 8px; }
+      .toggle-btn { display: flex; align-items: center; gap: 6px; padding: 6px 14px; border: none; background: transparent; cursor: pointer; border-radius: 6px; font-size: 13px; font-weight: 600; color: #64748b; transition: all 0.2s; }
+      .toggle-btn:hover { color: #0f172a; }
+      .toggle-btn.active { background: white; color: #3b82f6; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+      .custom-table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; font-size: 13px; background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
+      .custom-table th { background: #f8fafc; padding: 14px 16px; color: #64748b; font-weight: 600; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
+      .custom-table td { padding: 12px 16px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+      .custom-table tr:hover { background: #f8fafc; }
+      .custom-table td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      .custom-table .speed-anim { display: inline-block; min-width: 76px; font-variant-numeric: tabular-nums; }
+      .os-text { color: #64748b; font-size: 12px; }
+      .table-responsive { width: 100%; overflow-x: auto; }
+      .filter-bar { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+      .filter-tag { display: inline-flex; align-items: center; gap: 5px; background: white; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; color: #475569; box-shadow: 0 1px 3px rgba(0,0,0,0.05); border: 1px solid transparent; cursor:pointer; transition: all 0.2s;}
+      .filter-tag:hover { background: #f1f5f9; }
+      .filter-tag.active { background: #3b82f6; color: white; border-color: #3b82f6; }
+      #map-container { width: 100%; height: 500px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); overflow: hidden; border: 1px solid #e5e7eb; background-color: #b1c2d4; background-image: linear-gradient(rgba(255,255,255,0.2) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.2) 1px, transparent 1px); background-size: 20px 20px; z-index: 1; }
+      body.theme2 #map-container, body.theme5 #map-container { background-color: #0d1117; background-image: linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px); border-color: #30363d; }
+      .custom-map-badge div { background-color: #10b981; color: white; border-radius: 50%; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: bold; border: 2px solid white; box-shadow: 0 2px 6px rgba(0,0,0,0.4); }
+      .view-panel { display: none; } .view-panel.active { display: block; animation: fadeIn 0.3s ease; }
+      @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+      
+      .stat-group { display: flex; flex-direction: column; margin-bottom: 8px; }
+      .stat-header { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: inherit; }
+      .stat-bar-full { width: 100%; height: 6px; background: #e5e7eb; border-radius: 3px; overflow: hidden; }
+      .stat-bar-full > div { height: 100%; border-radius: 3px; transition: width 0.3s; }
+      .stat-subtext { font-size: 11px; color: #6b7280; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .theme2 .stat-subtext, .theme4 .stat-subtext, .theme5 .stat-subtext { color: rgba(255,255,255,0.6); }
+      .card-right { flex: 1; display: flex; flex-direction: column; justify-content: center; padding-left: 15px; border-left: 1px solid rgba(150,150,150,0.1); min-width: 0; }
+      
+      .stat-bar { width: 100%; height: 4px; background: #e5e7eb; border-radius: 2px; overflow: hidden; }
+      .stat-bar > div { height: 100%; border-radius: 2px; transition: width 0.3s; }
+
+      /* 上下两行自适应 Grid CSS */
+      .global-stats { display: flex; flex-direction: column; gap: 15px; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.03); margin-bottom: 30px; text-align: center; box-sizing: border-box; width: 100%; }
+      .stats-row { display: flex; justify-content: center; width: 100%; align-items: center; }
+      .stats-row.bottom-row { border-top: 1px dashed rgba(150,150,150,0.2); padding-top: 15px; }
+      .stats-row .g-item { flex: 1; border-right: 1px dashed rgba(150,150,150,0.2); min-width: 0; box-sizing: border-box; position: relative; padding: 0 10px; }
+      .stats-row .g-item:last-child { border-right: none; }
+      .theme2 .stats-row .g-item, .theme5 .stats-row .g-item, .theme2 .stats-row.bottom-row, .theme5 .stats-row.bottom-row { border-color: rgba(255,255,255,0.1); }
+      @media (max-width: 768px) { .stats-row { flex-direction: column; gap: 15px; } .stats-row.bottom-row { border-top: none; padding-top: 0; } .stats-row .g-item { border-right: none !important; border-bottom: 1px dashed rgba(150,150,150,0.2); padding-bottom: 15px; } .stats-row .g-item:last-child { border-bottom: none; padding-bottom: 0; } }
+    
+        
+          /* cfpro 适配层补充（原版 CSS 之外仅此一段） */
+          .chart-card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.03); margin-bottom: 20px; }
+          .chart-card h3 { margin: 0 0 12px; font-size: 15px; }
+          .chart-card canvas.chart { width: 100%; height: 220px; display: block; }
+          .offline-card { opacity: 0.55; filter: grayscale(0.6); }
+          #notice-bar { display: none; background: white; border-radius: 12px; padding: 12px 18px; margin-bottom: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.03); font-size: 14px; }
+          body.theme2 #notice-bar, body.theme5 #notice-bar { background: #161b22; border: 1px solid #30363d; }
+          body.theme3 #notice-bar { border: 3px solid #000; border-radius: 0; box-shadow: 6px 6px 0px #000; }
+          body.theme4 #notice-bar { background: rgba(255,255,255,0.2); backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,0.4); color: #fff; }
+          .skin-pop { position: fixed; top: 76px; right: 20px; z-index: 1001; background: white; color: #333; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); padding: 14px; width: 220px; }
+          body.theme2 .skin-pop, body.theme5 .skin-pop { background: #161b22; color: #c9d1d9; border: 1px solid #30363d; }
+          body.theme3 .skin-pop { border: 3px solid #000; border-radius: 0; box-shadow: 6px 6px 0px #000; color: #000; }
+          body.theme4 .skin-pop { background: rgba(255,255,255,0.85); }
+          .skin-pop-title { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+          .skin-opt { display: block; width: 100%; text-align: left; padding: 8px 10px; margin-bottom: 4px; border: none; background: transparent; color: inherit; cursor: pointer; font-size: 14px; border-radius: 6px; }
+          .skin-opt:hover { background: rgba(150,150,150,0.15); }
+          .footer-note { text-align: center; font-size: 12px; color: #888; margin: 30px 0 10px; }
+          .footer-note a { color: #3b82f6; text-decoration: none; font-weight: 600; }
+          body.theme2 .footer-note a { color: #58a6ff; }
+          body.theme3 .footer-note { color: #000; } body.theme3 .footer-note a { color: #000; text-decoration: underline; }
+          body.theme4 .footer-note, body.theme4 .footer-note a { color: #fff; }
+          body.theme5 .footer-note { color: #f0f; } body.theme5 .footer-note a { color: #0ff; }
+          .global-stats { text-align: center; }
+          .stats-row { justify-content: center; align-items: stretch; }
+          .stats-row .g-item { text-align: center; padding: 0 6px; display: flex; flex-direction: column; }
+          .stats-row .g-label { min-height: 20px; display: flex; align-items: center; justify-content: center; }
+          .stats-row .g-val { height: 36px; margin: 8px 0; display: flex; align-items: center; justify-content: center; }
+          .stats-row .g-sub, .stats-row .history-line { min-height: 18px; display: flex; align-items: center; justify-content: center; gap: 4px; }
+          .stats-row .g-total { flex: 0.65; }
+          .stats-row .g-cost { flex: 0.85; }
+          .stats-row .g-speed { flex: 1.7; }
+          .stats-row .g-traffic { flex: 1.5; }
+          .g-speed .g-val { white-space: nowrap; }
+          @media (max-width: 900px) { .g-speed .g-val { font-size: 18px; } }
+          .history-line { font-size: 12px; color: #999; line-height: 1.4; margin-top: 2px; white-space: nowrap; }
+          body.theme2 .history-line, body.theme5 .history-line { color: #8b949e; }
+          body.theme3 .history-line { color: #444; }
+          body.theme4 .history-line { color: rgba(255,255,255,0.8); }
+
+</style>
+</head>
+<body class="theme3">
+<div class="container" id="app-container">
+  <div class="header" style="flex-wrap: wrap; gap: 15px;">
+    <h1 style="margin:0;" id="site-name">Monitor</h1>
+    <div style="display: flex; align-items: center; gap: 15px; flex-wrap: wrap;">
+      <div class="view-controls" id="view-controls">
+        <button class="toggle-btn active" id="btn-card" data-view="card" onclick="switchView('card')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg> 卡片
+        </button>
+        <button class="toggle-btn" id="btn-table" data-view="table" onclick="switchView('table')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg> 表格
+        </button>
+        <button class="toggle-btn" id="btn-map" data-view="map" onclick="switchView('map')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon><line x1="9" y1="3" x2="9" y2="21"></line><line x1="15" y1="3" x2="15" y2="21"></line></svg> 地图
+        </button>
+      </div>
+      <button class="admin-btn" style="border:none;cursor:pointer;" title="切换皮肤" onclick="toggleSkinPop()">🎨</button>
+      <a href="/admin" class="admin-btn" title="管理后台">⚙️</a>
+    </div>
+  </div>
+  <div id="notice-bar"></div>
+  <div id="list-box">
+    <div class="filter-bar" id="ajax-filters"></div>
+    <div class="global-stats" id="ajax-stats"></div>
+    <div id="view-card" class="view-panel active">
+      <div id="ajax-cards"><div style="text-align:center;padding:40px 0;">加载中…</div></div>
+    </div>
+    <div id="view-table" class="view-panel">
+      <div class="table-responsive">
+        <table class="custom-table">
+          <colgroup><col style="width:5%"><col style="width:11%"><col style="width:9%"><col style="width:17%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:12%"><col style="width:8%"><col style="width:8%"><col style="width:7%"></colgroup>
+          <thead>
+            <tr><th>状态</th><th>节点名称</th><th>地区</th><th>系统/架构/虚拟化</th><th>CPU</th><th>内存</th><th>磁盘</th><th>流量(入|出)</th><th>下行</th><th>上行</th><th>更新</th></tr>
+          </thead>
+          <tbody id="ajax-table"></tbody>
+        </table>
+      </div>
+    </div>
+    <div id="view-map" class="view-panel">
+      <div id="map-container"></div>
+    </div>
+  </div>
+  <div id="detail-box" style="display:none;"></div>
+  <div class="footer-note">Powered by <a href="https://github.com/monitor-probe/monitor" target="_blank" rel="noopener">Monitor</a> · theme <a href="https://github.com/a63414262/CF-Server-Monitor-Pro" target="_blank" rel="noopener" title="Theme CSS/JS from CF-Server-Monitor-Pro by huilang">cfpro</a></div>
+</div>
+<script>
+"use strict";
+/* cfpro v1.1.0 — Monitor 公开页主题
+   页面 CSS/JS 源自 CF-Server-Monitor-Pro（作者 huilang），经作者许可直接使用，
+   数据层适配 monitor-probe hub API。https://github.com/a63414262/CF-Server-Monitor-Pro */
+const SKINS=[["theme1","默认浅色"],["theme2","GitHub 暗色"],["theme3","新粗野主义黄"],["theme4","蓝色玻璃"],["theme5","赛博朋克"]];
+const SKIN_ALIAS={brutal:"theme3",light:"theme1",dark:"theme2",glass:"theme4",cyber:"theme5"};
+let state={me:null,config:{},nodes:[],ping:{},pingLoaded:false,loaded:false,error:null};
+const detailMatch=location.pathname.match(/\/node\/(\d+)\/?$/);
+const detailId=detailMatch?Number(detailMatch[1]):null;
+function shortOS(os){
+  if(!os)return os;
+  let m;
+  if(m=os.match(/^Debian GNU\/Linux (\d+)/))return "Debian "+m[1];
+  if(m=os.match(/^Ubuntu ([0-9]+\.[0-9]+)/))return "Ubuntu "+m[1];
+  if(m=os.match(/^Alpine Linux v?([0-9]+\.[0-9]+)/))return "Alpine "+m[1];
+  if(m=os.match(/^(CentOS|Rocky Linux|AlmaLinux|Fedora Linux|Arch Linux|openSUSE[^ ]*|Red Hat Enterprise Linux)[^0-9]*([0-9]+(?:\.[0-9]+)?)?/)){
+    const name={"Rocky Linux":"Rocky","AlmaLinux":"Alma","Fedora Linux":"Fedora","Arch Linux":"Arch","Red Hat Enterprise Linux":"RHEL"}[m[1]]||m[1];
+    return m[2]?name+" "+m[2]:name;
+  }
+  return os.replace(/ GNU\/Linux/,"").replace(/\s*\([^)]*\)\s*$/,"").replace(/ LTS$/,"");
+}
+function esc(s){return String(s===null||s===undefined?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+/* ---- 原版 formatBytesJs / 速度动画 ---- */
+const formatBytesJs=(bytes)=>{
+  const b=parseInt(bytes);
+  if(isNaN(b)||b===0)return "0 B";
+  const k=1024;
+  const sizes=["B","KB","MB","GB","TB","PB"];
+  const i=Math.min(Math.floor(Math.log(Math.abs(b))/Math.log(k)),sizes.length-1);
+  return parseFloat((b/Math.pow(k,i)).toFixed(2))+" "+sizes[i];
+};
+window.speedCache={};
+function animateBytes(el,start,end,duration){
+  let startTimestamp=null;
+  const step=(timestamp)=>{
+    if(!startTimestamp)startTimestamp=timestamp;
+    const progress=Math.min((timestamp-startTimestamp)/duration,1);
+    const easeProgress=1-Math.pow(1-progress,3);
+    const currentBytes=start+(end-start)*easeProgress;
+    el.innerText=formatBytesJs(currentBytes)+"/s";
+    if(progress<1)window.requestAnimationFrame(step);
+  };
+  window.requestAnimationFrame(step);
+}
+function applySpeedAnimations(){
+  document.querySelectorAll(".speed-anim").forEach(el=>{
+    const id=el.dataset.id;
+    const newVal=parseFloat(el.dataset.val)||0;
+    const oldVal=window.speedCache[id]!==undefined?window.speedCache[id]:0;
+    window.speedCache[id]=newVal;
+    if(oldVal!==newVal&&window.requestAnimationFrame){animateBytes(el,oldVal,newVal,1200)}
+    else{el.innerText=formatBytesJs(newVal)+"/s"}
+  });
+}
+/* ---- 格式化 ---- */
+function fmtBytes(n,base){
+  if(n===null||n===undefined||isNaN(n))return "-";
+  base=base||1024;
+  if(base===1024)return formatBytesJs(n);
+  const u=["B","KB","MB","GB","TB","PB"];let i=0,v=Math.abs(n);
+  while(v>=base&&i<u.length-1){v/=base;i++}
+  return parseFloat((n/Math.pow(base,i)).toFixed(2))+" "+u[i];
+}
+function fmtPct(v){return (v===null||v===undefined||isNaN(v))?"-":Number(v).toFixed(1)+"%"}
+function fmtUptime(sec){
+  if(sec===null||sec===undefined)return "-";
+  const d=Math.floor(sec/86400),h=Math.floor(sec%86400/3600),m=Math.floor(sec%3600/60);
+  const hh=String(h).padStart(2,"0"),mm=String(m).padStart(2,"0");
+  return d>0?d+" 天, "+hh+":"+mm:hh+":"+mm;
+}
+function fmtAgo(sec){
+  if(sec===null||sec===undefined)return "未知";
+  if(sec<60)return sec+"s";
+  if(sec<3600)return Math.floor(sec/60)+" 分钟";
+  if(sec<86400)return Math.floor(sec/3600)+" 小时";
+  return Math.floor(sec/86400)+" 天";
+}
+function fmtMoney(amount,currency){
+  try{return new Intl.NumberFormat("zh-CN",{style:"currency",currency:currency||"USD",maximumFractionDigits:2}).format(amount)}
+  catch(e){return (currency||"USD")+" "+Number(amount).toFixed(2)}
+}
+function cycleLabel(c){return {monthly:"/月",quarterly:"/季",semiannual:"/半年",yearly:"/年",biennial:"/两年",triennial:"/三年",once:" 一次性"}[c]||(/^\d+m$/.test(c||"")?"/"+c.slice(0,-1)+"月":"")}
+function cycleDays(c){
+  const named={monthly:30,quarterly:91,semiannual:182,yearly:365,biennial:730,triennial:1095};
+  if(named[c])return named[c];
+  const m=/^(\d+)m$/.exec(c||"");return m?Number(m[1])*30:30;
+}
+function flagImg(code,w,h,style){
+  if(!code||!/^[A-Za-z]{2}$/.test(code))return "";
+  const c=code.toLowerCase();
+  return '<img src="https://flagcdn.com/'+w+"x"+h+"/"+c+'.png" alt="'+esc(code)+'" style="'+(style||"vertical-align: sub; margin-right: 5px; border-radius: 2px;")+'">';
+}
+/* ---- 皮肤 ---- */
+function applySkin(skin){
+  skin=SKIN_ALIAS[skin]||skin;
+  if(!SKINS.some(s=>s[0]===skin))skin="theme3";
+  document.body.className=skin;
+  try{localStorage.setItem("cfpro_skin",skin)}catch(e){}
+  if(window.myMap&&typeof drawMarkers==="function"){window.currentMapDataStr="";drawMarkers()}
+}
+function toggleSkinPop(){
+  const old=document.querySelector(".skin-pop");
+  if(old){old.remove();return}
+  const pop=document.createElement("div");pop.className="skin-pop";
+  const h=document.createElement("div");h.className="skin-pop-title";h.textContent="选择皮肤";pop.appendChild(h);
+  SKINS.forEach(([key,label])=>{
+    const b=document.createElement("button");
+    b.className="skin-opt";b.dataset.skin=key;
+    b.textContent=(document.body.className===key?"● ":"○ ")+label;
+    b.onclick=()=>{applySkin(key);pop.remove()};
+    pop.appendChild(b);
+  });
+  document.body.appendChild(pop);
+  setTimeout(()=>document.addEventListener("click",function handler(e){
+    if(!pop.contains(e.target)){pop.remove();document.removeEventListener("click",handler)}
+  }),0);
+}
+/* ---- 原版视图切换 / 国家筛选 ---- */
+let mapInitialized=false;
+function switchView(viewName){
+  document.querySelectorAll(".toggle-btn[data-view]").forEach(btn=>btn.classList.toggle("active",btn.dataset.view===viewName));
+  document.querySelectorAll(".view-panel").forEach(panel=>panel.classList.remove("active"));
+  const panel=document.getElementById("view-"+viewName);
+  if(panel)panel.classList.add("active");
+  try{localStorage.setItem("monitor_preferred_view",viewName)}catch(e){}
+  if(viewName==="map"){
+    if(!mapInitialized){mapInitialized=true;initMap()}
+    else if(window.myMap){window.myMap.invalidateSize();drawMarkers()}
+  }
+}
+function setFilter(code){window.currentFilter=code;applyFilter()}
+function applyFilter(){
+  if(!window.currentFilter)window.currentFilter="all";
+  document.querySelectorAll(".filter-tag").forEach(el=>{
+    el.classList.toggle("active",el.dataset.code===window.currentFilter);
+  });
+  document.querySelectorAll(".vps-card").forEach(el=>{
+    el.style.display=(window.currentFilter==="all"||el.dataset.country===window.currentFilter)?"flex":"none";
+  });
+  document.querySelectorAll("#ajax-table tr").forEach(el=>{
+    el.style.display=(window.currentFilter==="all"||el.dataset.country===window.currentFilter)?"":"none";
+  });
+  document.querySelectorAll(".group-header").forEach(header=>{
+    const grid=header.nextElementSibling;
+    if(grid&&grid.classList.contains("grid-container")){
+      const visible=Array.from(grid.querySelectorAll(".vps-card")).filter(el=>el.style.display!=="none");
+      header.style.display=visible.length>0?"":"none";
+    }
+  });
+}
+/* ---- 原版地图（Leaflet + world.geo.json） ---- */
+let markersLayer=null,geoJsonLayer=null,worldGeoJson=null;
+window.currentMapDataStr="";
+const countryCoords={
+  "US":[37.09,-95.71],"CN":[35.86,104.19],"JP":[36.20,138.25],"HK":[22.31,114.16],"SG":[1.35,103.81],"KR":[35.90,127.76],"DE":[51.16,10.45],"GB":[55.37,-3.43],"NL":[52.13,5.29],"FR":[46.22,2.21],"CA":[56.13,-106.34],"AU":[-25.27,133.77],"IN":[20.59,78.96],"BR":[-14.23,-51.92],"RU":[61.52,105.31],"ZA":[-30.55,22.93],"TW":[23.69,120.96],"IT":[41.87,12.56],"SE":[60.12,18.64],"CH":[46.81,8.22],"ES":[40.46,-3.74],"PL":[51.91,19.14],"FI":[61.92,25.74],"NO":[60.47,8.46],"DK":[56.26,9.50],"IE":[53.14,-7.69],"AT":[47.51,14.55],"TR":[38.96,35.24],"AE":[23.42,53.84],"MY":[4.21,101.97],"TH":[15.87,100.99],"VN":[14.05,108.27],"PH":[12.87,121.77],"ID":[-0.78,113.92]
+};
+const iso2To3={"US":"USA","CN":"CHN","JP":"JPN","HK":"HKG","SG":"SGP","KR":"KOR","DE":"DEU","GB":"GBR","NL":"NLD","FR":"FRA","CA":"CAN","AU":"AUS","IN":"IND","BR":"BRA","RU":"RUS","ZA":"ZAF","TW":"TWN","IT":"ITA","SE":"SWE","CH":"CHE","ES":"ESP","PL":"POL","FI":"FIN","NO":"NOR","DK":"DNK","IE":"IRL","AT":"AUT","TR":"TUR","AE":"ARE","MY":"MYS","TH":"THA","VN":"VNM","PH":"PHL","ID":"IDN"};
+function countryCounts(){
+  const counts={};
+  state.nodes.forEach(n=>{const c=(n.country||"").toUpperCase();if(c)counts[c]=(counts[c]||0)+1});
+  return counts;
+}
+function mapFallback(){
+  const box=document.getElementById("map-container");
+  if(!box||window.myMap)return;
+  const counts=countryCounts();
+  const items=Object.entries(counts).map(([c,n])=>esc(c)+"："+n+" 台").join("　");
+  box.innerHTML='<div style="padding:24px;font-size:14px;">地图加载失败，各国节点数：'+(items||"暂无")+"</div>";
+}
+function loadLeaflet(){
+  if(window.L)return Promise.resolve();
+  return new Promise((resolve,reject)=>{
+    const s=document.createElement("script");
+    s.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+    s.onload=resolve;s.onerror=reject;
+    document.head.appendChild(s);
+  });
+}
+async function initMap(){
+  try{await loadLeaflet()}catch(e){mapFallback();return}
+  if(!window.L){mapFallback();return}
+  const box=document.getElementById("map-container");
+  if(!box)return;
+  box.innerHTML="";
+  window.myMap=L.map("map-container",{zoomControl:true,attributionControl:false,minZoom:1}).setView([30,10],2);
+  try{
+    const res=await fetch("https://cdn.jsdelivr.net/gh/johan/world.geo.json@master/countries.geo.json");
+    worldGeoJson=await res.json();
+  }catch(e){worldGeoJson=null}
+  drawMarkers();
+  setTimeout(()=>{if(window.myMap)window.myMap.invalidateSize()},50);
+}
+function drawMarkers(){
+  if(!window.myMap)return;
+  const data=countryCounts();
+  const newDataStr=JSON.stringify(data)+"|"+document.body.className;
+  if(window.currentMapDataStr===newDataStr)return;
+  window.currentMapDataStr=newDataStr;
+  if(geoJsonLayer)window.myMap.removeLayer(geoJsonLayer);
+  if(markersLayer)markersLayer.clearLayers();else markersLayer=L.layerGroup().addTo(window.myMap);
+  const isDark=document.body.className.includes("theme2")||document.body.className.includes("theme5");
+  if(worldGeoJson){
+    const activeIso3={};
+    for(const code in data){if(iso2To3[code])activeIso3[iso2To3[code]]=true}
+    geoJsonLayer=L.geoJSON(worldGeoJson,{
+      style:function(feature){
+        const isActive=activeIso3[feature.id];
+        return{fillColor:isActive?"#10b981":(isDark?"#2a303c":"#d5dce2"),weight:1,opacity:1,color:isDark?"#1a202c":"#ffffff",fillOpacity:1};
+      }
+    }).addTo(window.myMap);
+  }
+  for(const[code,count]of Object.entries(data)){
+    if(countryCoords[code]){
+      const icon=L.divIcon({className:"custom-map-badge",html:"<div>"+count+"</div>",iconSize:[22,22]});
+      L.marker(countryCoords[code],{icon}).addTo(markersLayer);
+    }
+  }
+}
+/* ---- 数据层（hub API，沿用 v1.0.0） ---- */
+async function fetchJSON(url){
+  const r=await fetch(url);
+  if(!r.ok){
+    let msg="请求失败（HTTP "+r.status+"）";
+    try{
+      const t=await r.text();
+      if(t&&t.length<300&&(r.headers.get("content-type")||"").includes("text/plain"))msg=t;
+    }catch(e){}
+    throw new Error(msg);
+  }
+  return r.json();
+}
+/* ---- 渲染：原版 HTML 结构 ---- */
+function barColor(pct,base){return pct>80?"#ef4444":base}
+function statGroup(label,pct,baseColor,subtext){
+  const p=(pct===null||pct===undefined||isNaN(pct))?0:Math.max(0,Math.min(100,pct));
+  const color=barColor(p,baseColor);
+  return '<div class="stat-group">'
+    +'<div class="stat-header"><span>'+esc(label)+'</span><span style="color: '+(p>80?"#ef4444":"inherit")+';">'+fmtPct(pct)+"</span></div>"
+    +'<div class="stat-bar-full"><div style="width:'+p+"%; background: "+color+';"></div></div>'
+    +(subtext?'<div class="stat-subtext" title="'+esc(subtext)+'">'+esc(subtext)+"</div>":"")
+    +"</div>";
+}
+function nodeBadges(n){
+  const base=n.traffic_base||1024;
+  let html='<div class="card-badges">';
+  html+='<span class="badge badge-bw">'+(n.traffic_limit>0?esc(fmtBytes(n.traffic_limit,base))+"/月":"不限流量")+"</span>";
+  if(n.price>0)html+='<span class="badge badge-tf">'+esc(fmtMoney(n.price,n.currency)+cycleLabel(n.billing_cycle))+"</span>";
+  if(n.country)html+='<span class="badge badge-v4">'+esc(n.country)+"</span>";
+  if(n.expires_in!==null&&n.expires_in!==undefined)
+    html+='<span class="badge badge-v6">'+(n.expires_in>=0?"剩余 "+n.expires_in+" 天":"已过期")+"</span>";
+  else if(n.public_remark)
+    html+='<span class="badge badge-v6">'+esc(n.public_remark)+"</span>";
+  html+="</div>";
+  if(n.expires_in!==null&&n.expires_in!==undefined&&n.public_remark)
+    html+='<div class="card-meta" style="margin-top:6px;">'+esc(n.public_remark)+"</div>";
+  const pings=state.ping[n.id]||[];
+  if(pings.length){
+    html+='<div class="ping-box">'+pings.map(p=>{
+      const color=p.ms<80?"#10b981":p.ms<200?"#f59e0b":"#ef4444";
+      return "<span>"+esc(p.name)+' <span style="color:'+color+'; font-weight:bold;">'+Math.round(p.ms)+"ms</span></span>";
+    }).join("")+"</div>";
+  }
+  return html;
+}
+function nodeCardHtml(n,link){
+  const m=n.metrics,base=n.traffic_base||1024;
+  const dotColor=n.online?"#10b981":"#ef4444";
+  let left='<div class="card-left">'
+    +'<div class="card-title"><div class="status-dot" style="background:'+dotColor+';"></div>'
+    +flagImg(n.country,24,18)
+    +'<span style="font-size:15px;" class="card-title-text">'+esc(n.name||("#"+n.id))+"</span></div>"
+    +'<div class="card-meta" style="margin-top:8px;">流量: <span style="color:#10b981">↓</span> '+esc(fmtBytes(n.month_rx,base))+' | <span style="color:#3b82f6">↑</span> '+esc(fmtBytes(n.month_tx,base))+"</div>";
+  if(n.online&&m)
+    left+='<div class="card-meta" style="margin-top:2px;">在线: '+fmtUptime(m.uptime)+" | 更新: "+fmtAgo(n.last_seen_ago)+"前</div>";
+  else
+    left+='<div class="card-meta" style="margin-top:2px;">离线: '+fmtAgo(n.last_seen_ago)+" | 更新: "+fmtAgo(n.last_seen_ago)+"前</div>";
+  left+=nodeBadges(n)+"</div>";
+  let right='<div class="card-right">';
+  if(m){
+    right+=statGroup("CPU",m.cpu,"#3b82f6",(n.cpu_name||"")+(n.cpu_cores?" · "+n.cpu_cores+" 核":""));
+    right+=statGroup("内存",n.mem_total?m.mem_used/n.mem_total*100:null,"#10b981",fmtBytes(m.mem_used)+" / "+fmtBytes(n.mem_total));
+    right+=statGroup("存储",n.disk_total?m.disk_used/n.disk_total*100:null,"#10b981",fmtBytes(m.disk_used)+" / "+fmtBytes(n.disk_total));
+  }else{
+    right+=statGroup("CPU",null,"#3b82f6","");
+    right+=statGroup("内存",null,"#10b981","");
+    right+=statGroup("存储",null,"#10b981","");
+  }
+  const osLine=[shortOS(n.os),n.arch,n.virt].filter(Boolean).join(" | ");
+  right+='<div style="display: flex; justify-content: space-between; font-size: 11px; color: #888; margin-top: 2px;">'
+    +'<div class="os-text" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 5px;" title="'+esc(osLine)+'">'+esc(osLine)+"</div>"
+    +'<div style="white-space: nowrap; flex-shrink: 0;">TCP/UDP: '+(m?(m.tcp??"-")+" / "+(m.udp??"-"):"- / -")+"</div></div>";
+  right+='<div style="display: flex; justify-content: space-between; font-size: 11px; color: #888; margin-top: 4px; white-space: nowrap; gap: 8px;">'
+    +'<div style="overflow: hidden; text-overflow: ellipsis;"><span style="color:#10b981">↓</span> <span class="speed-anim" data-id="c-in-'+n.id+'" data-val="'+(m?m.net_rx||0:0)+'">'+formatBytesJs(m?m.net_rx||0:0)+"/s</span></div>"
+    +'<div style="overflow: hidden; text-overflow: ellipsis;"><span style="color:#3b82f6">↑</span> <span class="speed-anim" data-id="c-out-'+n.id+'" data-val="'+(m?m.net_tx||0:0)+'">'+formatBytesJs(m?m.net_tx||0:0)+"/s</span></div>"
+    +"</div></div>";
+  const cls="vps-card"+(n.online?"":" offline-card");
+  const country=(n.country||"").toLowerCase();
+  if(link)
+    return '<a href="/node/'+n.id+'" class="'+cls+'" data-id="'+n.id+'" data-country="'+esc(country)+'">'+left+right+"</a>";
+  return '<div class="'+cls+'" data-id="'+n.id+'" data-country="'+esc(country)+'">'+left+right+"</div>";
+}
+function renderFilters(){
+  const counts=countryCounts();
+  let html='<span class="filter-tag" data-code="all" onclick="setFilter(\'all\')">全部 '+state.nodes.length+"</span>";
+  Object.entries(counts).sort((a,b)=>b[1]-a[1]).forEach(([c,n])=>{
+    html+='<span class="filter-tag" data-code="'+c.toLowerCase()+'" onclick="setFilter(\''+c.toLowerCase()+"')\">"
+      +flagImg(c,16,12,"")+" "+esc(c)+" "+n+"</span>";
+  });
+  document.getElementById("ajax-filters").innerHTML=html;
+}
+function renderStats(){
+  const nodes=state.nodes;
+  const online=nodes.filter(n=>n.online).length;
+  let rx=0,tx=0,mrx=0,mtx=0,trx=0,ttx=0;
+  nodes.forEach(n=>{
+    if(n.metrics){rx+=n.metrics.net_rx||0;tx+=n.metrics.net_tx||0}
+    mrx+=n.month_rx||0;mtx+=n.month_tx||0;
+    trx+=n.total_rx||0;ttx+=n.total_tx||0;
+  });
+  // 历史流量基准：可在主题设置中填写（字节），显示 = 基准 + hub 累计
+  // 减去同步时 hub 已累计量，避免重复计数；可在主题设置里改 history_offset_rx/tx（字节）
+  const cfg=state.config||{};
+  const offRx=(typeof cfg.history_offset_rx==="number")?cfg.history_offset_rx:0;
+  const offTx=(typeof cfg.history_offset_tx==="number")?cfg.history_offset_tx:0;
+  const priced=nodes.filter(n=>n.price>0);
+  const annual=priced.reduce((sum,n)=>sum+n.price,0);
+  let html='<div class="stats-row top-row">'
+    +'<div class="g-item g-total"><div class="g-label">服务器总数</div>'
+    +'<div class="g-val">'+nodes.length+"</div>"
+    +'<div class="g-sub">在线 <span style="color:#10b981">'+online+'</span> | 离线 <span style="color:#ef4444">'+(nodes.length-online)+"</span></div></div>";
+  if(priced.length){
+    html+='<div class="g-item g-cost"><div class="g-label">年度成本</div>'
+      +'<div class="g-val">$'+annual.toFixed(2)+'</div><div class="g-sub">&nbsp;</div></div>';
+  }
+  html+='<div class="g-item g-speed"><div class="g-label">实时网速 (入 | 出)</div>'
+    +'<div class="g-val"><span style="color:#10b981">↓</span> <span class="speed-anim" data-id="g-in" data-val="'+rx+'">'+formatBytesJs(rx)+'/s</span> | <span style="color:#3b82f6">↑</span> <span class="speed-anim" data-id="g-out" data-val="'+tx+'">'+formatBytesJs(tx)+'/s</span></div><div class="g-sub">&nbsp;</div></div>'
+    +'<div class="g-item g-traffic"><div class="g-label">本月流量 (入 | 出)</div>'
+    +'<div class="g-val">'+esc(fmtBytes(mrx))+" | "+esc(fmtBytes(mtx))+"</div>"
+    +'<div class="history-line">历史流量 ↓ '+esc(fmtBytes(offRx+trx))+" | ↑ "+esc(fmtBytes(offTx+ttx))+"</div></div>"
+    +"</div>";
+  document.getElementById("ajax-stats").innerHTML=html;
+}
+function renderCards(){
+  const nodes=state.nodes;
+  const hasGroups=nodes.some(n=>n.group);
+  const groups={};const order=[];
+  nodes.forEach(n=>{
+    const g=n.group||"默认分组";
+    if(!groups[g]){groups[g]=[];order.push(g)}
+    groups[g].push(n);
+  });
+  let html="";
+  order.forEach(g=>{
+    if(hasGroups)html+='<div class="group-header">'+esc(g)+"</div>";
+    html+='<div class="grid-container">'+groups[g].map(n=>nodeCardHtml(n,true)).join("")+"</div>";
+  });
+  if(!nodes.length)html='<div style="text-align:center;padding:40px 0;">暂无节点</div>';
+  document.getElementById("ajax-cards").innerHTML=html;
+}
+function tableBar(pct,color,field){
+  const p=(pct===null||pct===undefined||isNaN(pct))?0:Math.max(0,Math.min(100,pct));
+  return '<div style="display:flex; align-items:center; gap:8px;">'
+    +'<div class="stat-bar" style="width:50px; margin:0; flex:none;"><div data-bar="'+field+'" style="width:'+p+"%; background:"+barColor(p,color)+';"></div></div>'
+    +'<span data-pct="'+field+'">'+fmtPct(pct)+"</span></div>";
+}
+function setTableBar(row,field,pct,color){
+  const p=(pct===null||pct===undefined||isNaN(pct))?0:Math.max(0,Math.min(100,pct));
+  const bar=row.querySelector('[data-bar="'+field+'"]'),label=row.querySelector('[data-pct="'+field+'"]');
+  if(bar){bar.style.width=p+"%";bar.style.background=barColor(p,color)}
+  if(label)label.textContent=fmtPct(pct);
+}
+function renderTable(){
+  const tbody=document.getElementById("ajax-table");
+  const ids=state.nodes.map(n=>n.id).join(",");
+  if(tbody.dataset.ids!==ids){
+    tbody.dataset.ids=ids;
+    tbody.innerHTML=state.nodes.map(n=>{
+      const m=n.metrics,base=n.traffic_base||1024;
+      const osLine=[shortOS(n.os),n.arch,n.virt].filter(Boolean).join(" / ");
+      return '<tr onclick="window.location.href=\'/node/'+n.id+'\'" style="cursor:pointer;" data-id="'+n.id+'" data-country="'+esc((n.country||"").toLowerCase())+'">'
+        +'<td style="text-align:center;"><div class="status-dot" data-field="dot" style="background:'+(n.online?"#10b981":"#ef4444")+'; display:inline-block; margin:0;"></div></td>'
+        +"<td><b>"+esc(n.name||("#"+n.id))+"</b></td>"
+        +"<td>"+flagImg(n.country,24,18)+esc(n.country||"")+"</td>"
+        +'<td><span class="os-text">'+esc(osLine)+"</span></td>"
+        +"<td>"+tableBar(m?m.cpu:null,"#3b82f6","cpu")+"</td>"
+        +"<td>"+tableBar(m&&n.mem_total?m.mem_used/n.mem_total*100:null,"#10b981","mem")+"</td>"
+        +"<td>"+tableBar(m&&n.disk_total?m.disk_used/n.disk_total*100:null,"#10b981","disk")+"</td>"
+        +'<td data-field="traffic" style="color:#64748b; font-size:12px;">'+esc(fmtBytes(n.month_rx,base))+" | "+esc(fmtBytes(n.month_tx,base))+"</td>"
+        +'<td><span class="speed-anim" data-id="t-in-'+n.id+'" data-val="'+(m?m.net_rx||0:0)+'">'+formatBytesJs(m?m.net_rx||0:0)+"/s</span></td>"
+        +'<td><span class="speed-anim" data-id="t-out-'+n.id+'" data-val="'+(m?m.net_tx||0:0)+'">'+formatBytesJs(m?m.net_tx||0:0)+"/s</span></td>"
+        +'<td data-field="ago" style="color:#64748b; font-size:12px;">'+fmtAgo(n.last_seen_ago)+"前</td>"
+        +"</tr>";
+    }).join("");
+    return;
+  }
+  state.nodes.forEach(n=>{
+    const row=tbody.querySelector('tr[data-id="'+n.id+'"]');
+    if(!row)return;
+    const m=n.metrics,base=n.traffic_base||1024;
+    const dot=row.querySelector('[data-field="dot"]');
+    if(dot)dot.style.background=n.online?"#10b981":"#ef4444";
+    setTableBar(row,"cpu",m?m.cpu:null,"#3b82f6");
+    setTableBar(row,"mem",m&&n.mem_total?m.mem_used/n.mem_total*100:null,"#10b981");
+    setTableBar(row,"disk",m&&n.disk_total?m.disk_used/n.disk_total*100:null,"#10b981");
+    const traffic=row.querySelector('[data-field="traffic"]');
+    if(traffic)traffic.textContent=fmtBytes(n.month_rx,base)+" | "+fmtBytes(n.month_tx,base);
+    const ago=row.querySelector('[data-field="ago"]');
+    if(ago)ago.textContent=fmtAgo(n.last_seen_ago)+"前";
+    const sin=row.querySelector('[data-id="t-in-'+n.id+'"]'),sout=row.querySelector('[data-id="t-out-'+n.id+'"]');
+    if(sin)sin.dataset.val=m?m.net_rx||0:0;
+    if(sout)sout.dataset.val=m?m.net_tx||0:0;
+  });
+}
+function renderList(){
+  if(state.error&&!state.loaded){
+    document.getElementById("ajax-cards").innerHTML='<div style="text-align:center;padding:40px 0;">'+esc(state.error)+"</div>";
+    return;
+  }
+  renderFilters();renderStats();renderCards();renderTable();
+  applyFilter();applySpeedAnimations();
+  if(window.myMap)drawMarkers();
+}
+/* ---- 详情页 ---- */
+let detailHours=24,detailData=null,detailPing=null;
+function drawChart(canvas,series,opts){
+  opts=opts||{};
+  const dpr=window.devicePixelRatio||1;
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  if(!w||!canvas.getContext)return;
+  canvas.width=w*dpr;canvas.height=h*dpr;
+  const ctx=canvas.getContext("2d");if(!ctx)return;
+  ctx.scale(dpr,dpr);
+  const pad={l:56,r:10,t:10,b:22};
+  const iw=w-pad.l-pad.r,ih=h-pad.t-pad.b;
+  let max=opts.max||0;const min=0;
+  series.forEach(s=>s.points.forEach(p=>{if(p[1]!==null&&p[1]>max)max=p[1]}));
+  if(max<=0)max=1;
+  const allX=series.flatMap(s=>s.points.map(p=>p[0]));
+  const x0=Math.min(...allX),x1=Math.max(...allX);
+  const dark=document.body.className.includes("theme2")||document.body.className.includes("theme5");
+  ctx.strokeStyle=dark?"rgba(255,255,255,.15)":"rgba(0,0,0,.15)";
+  ctx.fillStyle=dark?"#8b949e":"#666";ctx.font="11px sans-serif";ctx.lineWidth=1;
+  for(let i=0;i<=4;i++){
+    const y=pad.t+ih-ih*i/4,v=min+(max-min)*i/4;
+    ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();
+    ctx.textAlign="right";ctx.fillText(opts.fmt?opts.fmt(v):v.toFixed(0),pad.l-6,y+4);
+  }
+  const fmtT=ts=>{
+    const d=new Date(ts*1000);
+    return (detailHours>48?(d.getMonth()+1)+"/"+d.getDate()+" ":"")
+      +String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+  };
+  ctx.textAlign="center";
+  if(isFinite(x0)&&isFinite(x1)&&x1>x0){
+    ctx.fillText(fmtT(x0),pad.l+24,h-6);
+    ctx.fillText(fmtT((x0+x1)/2),pad.l+iw/2,h-6);
+    ctx.fillText(fmtT(x1),w-pad.r-24,h-6);
+  }
+  series.forEach(s=>{
+    ctx.strokeStyle=s.color;ctx.lineWidth=1.8;ctx.beginPath();
+    let started=false;
+    s.points.forEach(p=>{
+      if(p[1]===null||p[1]===undefined){started=false;return}
+      const x=pad.l+(x1>x0?(p[0]-x0)/(x1-x0)*iw:iw/2);
+      const y=pad.t+ih-(p[1]-min)/(max-min)*ih;
+      if(!started){ctx.moveTo(x,y);started=true}else ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+  });
+  let lx=pad.l+4;ctx.textAlign="left";
+  series.forEach(s=>{
+    ctx.fillStyle=s.color;ctx.fillRect(lx,pad.t+2,14,4);
+    ctx.fillStyle=dark?"#e6edf3":"#333";ctx.fillText(s.label,lx+18,pad.t+8);
+    lx+=18+ctx.measureText(s.label).width+16;
+  });
+}
+async function loadDetail(){
+  const points=Math.max(60,Math.min(600,Math.floor((window.innerWidth||900)/2)));
+  try{detailData=await fetchJSON("/api/nodes/"+detailId+"/metrics?hours="+detailHours+"&points="+points)}
+  catch(e){detailData={metrics:[]}}
+  try{detailPing=await fetchJSON("/api/nodes/"+detailId+"/metrics?hours="+detailHours+"&points="+points+"&series=ping")}
+  catch(e){detailPing=null}
+  renderDetail();
+}
+function renderDetail(){
+  const box=document.getElementById("detail-box");
+  if(!box)return;
+  const n=state.nodes.find(x=>x.id===detailId);
+  let html='<div style="margin-bottom:15px;"><a href="/" style="color:#3b82f6;text-decoration:none;font-weight:600;">← 返回列表</a></div>';
+  if(n)html+='<div class="grid-container" style="grid-template-columns:1fr;">'+nodeCardHtml(n,false)+"</div>";
+  const historyDays=(state.me&&state.me.history_days)||30;
+  const WINDOWS=[1,6,24,168,720,2160].filter(h=>h<=historyDays*24);
+  if(!WINDOWS.includes(detailHours))detailHours=WINDOWS[WINDOWS.length-1]||24;
+  html+='<div class="view-controls" style="display:inline-flex;margin:20px 0;">'
+    +WINDOWS.map(h=>{
+      const label=h<24?h+" 小时":h===24?"1 天":h===168?"7 天":h===720?"30 天":"90 天";
+      return '<button class="toggle-btn'+(detailHours===h?" active":"")+'" onclick="setDetailHours('+h+')">'+label+"</button>";
+    }).join("")+"</div>";
+  if(!detailData){
+    html+='<div style="text-align:center;padding:40px 0;">图表加载中…</div>';
+    box.innerHTML=html;applySpeedAnimations();return;
+  }
+  const rows=(detailData&&detailData.metrics)||[];
+  const memTotal=n?n.mem_total:0;
+  const charts=[
+    ["CPU %",[{label:"CPU",color:"#3b82f6",points:rows.map(r=>[r.ts,r.cpu])}],{max:100,fmt:v=>v.toFixed(0)+"%"}],
+    ["内存 %",[{label:"内存",color:"#8b5cf6",points:rows.map(r=>[r.ts,memTotal?r.mem_used/memTotal*100:null])}],{max:100,fmt:v=>v.toFixed(0)+"%"}],
+    ["网络速度",[
+      {label:"↓ 下载",color:"#10b981",points:rows.map(r=>[r.ts,r.net_rx])},
+      {label:"↑ 上传",color:"#3b82f6",points:rows.map(r=>[r.ts,r.net_tx])}
+    ],{fmt:v=>formatBytesJs(v)+"/s"}]
+  ];
+  const pingRows=(detailPing&&detailPing.ping)||[];
+  const probes=(detailPing&&detailPing.probes)||{};
+  if(pingRows.length){
+    const byProbe={};
+    pingRows.forEach(r=>{
+      const key=r.probe_id!==undefined?r.probe_id:(r.probe||r.name||"ping");
+      (byProbe[key]=byProbe[key]||[]).push([r.ts,r.ms!==undefined?r.ms:(r.latency!==undefined?r.latency:r.avg)]);
+    });
+    const colors=["#ef4444","#06b6d4","#84cc16","#ec4899","#f97316"];
+    charts.push(["Ping 延迟",Object.entries(byProbe).map(([k,pts],i)=>({
+      label:(probes[k]&&(probes[k].name||probes[k]))||String(k),color:colors[i%colors.length],points:pts
+    })),{fmt:v=>v.toFixed(0)+"ms"}]);
+  }
+  html+=charts.map(([title],i)=>'<div class="chart-card"><h3>'+esc(title)+'</h3><canvas class="chart" id="chart-'+i+'"></canvas></div>').join("");
+  box.innerHTML=html;
+  applySpeedAnimations();
+  charts.forEach(([,series,opts],i)=>{
+    const canvas=document.getElementById("chart-"+i);
+    if(canvas)requestAnimationFrame(()=>drawChart(canvas,series,opts));
+  });
+}
+function setDetailHours(h){detailHours=h;detailData=null;renderDetail();loadDetail()}
+/* ---- ping 徽章 ---- */
+async function loadPingBadges(){
+  if(state.pingLoaded)return;state.pingLoaded=true;
+  await Promise.all(state.nodes.map(async n=>{
+    try{
+      const d=await fetchJSON("/api/nodes/"+n.id+"/metrics?hours=1&points=60&series=ping");
+      const rows=d.ping||[],probes=d.probes||{};
+      const latest={};
+      rows.forEach(r=>{
+        const key=r.probe_id!==undefined?r.probe_id:(r.probe||r.name||"ping");
+        const ms=r.ms!==undefined?r.ms:(r.latency!==undefined?r.latency:r.avg);
+        if(ms!==null&&ms!==undefined)latest[key]=ms;
+      });
+      state.ping[n.id]=Object.entries(latest).map(([k,ms])=>({name:(probes[k]&&(probes[k].name||probes[k]))||String(k),ms}));
+    }catch(e){}
+  }));
+  if(detailId===null&&Object.keys(state.ping).some(k=>state.ping[k].length))renderList();
+}
+/* ---- 实时更新：WS + 轮询兜底 ---- */
+let ws=null,pollTimer=null,wsFailed=false;
+function onNodesUpdated(){
+  if(detailId!==null)renderDetail();else renderList();
+  loadPingBadges();
+}
+function startPolling(){
+  if(pollTimer)return;
+  pollTimer=setInterval(async()=>{
+    try{
+      const d=await fetchJSON("/api/nodes");
+      state.nodes=d.nodes||[];state.loaded=true;onNodesUpdated();
+    }catch(e){}
+  },5000);
+}
+function stopPolling(){if(pollTimer){clearInterval(pollTimer);pollTimer=null}}
+async function handleWsMessage(data){
+  let text;
+  if(typeof data==="string")text=data;
+  else if(data instanceof Blob){
+    if(typeof DecompressionStream!=="undefined"){
+      try{
+        const stream=data.stream().pipeThrough(new DecompressionStream("gzip"));
+        text=await new Response(stream).text();
+      }catch(e){text=await data.text()}
+    }else text=await data.text();
+  }else return;
+  try{
+    const msg=JSON.parse(text);
+    if(msg.nodes){state.nodes=msg.nodes;state.loaded=true;onNodesUpdated()}
+  }catch(e){}
+}
+let wsQueue=Promise.resolve();
+function connectWs(){
+  if(wsFailed||document.hidden)return;
+  try{
+    const proto=location.protocol==="https:"?"wss:":"ws:";
+    const gzip=typeof DecompressionStream!=="undefined"?"?gzip":"";
+    ws=new WebSocket(proto+"//"+location.host+"/api/ws"+gzip);
+  }catch(e){wsFailed=true;startPolling();return}
+  ws.onmessage=e=>{wsQueue=wsQueue.then(()=>handleWsMessage(e.data))};
+  ws.onopen=()=>stopPolling();
+  ws.onclose=()=>{ws=null;if(!document.hidden){wsFailed=true;startPolling()}};
+  ws.onerror=()=>{try{ws.close()}catch(e){}};
+}
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden){
+    if(ws){const w=ws;ws=null;w.onclose=null;try{w.close()}catch(e){}}
+    stopPolling();
+  }else{
+    wsFailed=false;
+    fetchJSON("/api/nodes").then(d=>{state.nodes=d.nodes||[];state.loaded=true;onNodesUpdated()}).catch(()=>{});
+    connectWs();
+  }
+});
+/* ---- 初始化 ---- */
+async function init(){
+  let savedSkin=null;
+  try{savedSkin=localStorage.getItem("cfpro_skin")}catch(e){}
+  applySkin(savedSkin||"theme3");
+  try{state.me=await fetchJSON("/api/me")}catch(e){}
+  if(state.me&&state.me.site_name){
+    document.title=state.me.site_name;
+    const h=document.getElementById("site-name");
+    if(h)h.textContent=state.me.site_name;
+  }
+  try{
+    const cfg=await fetchJSON("/api/themes/cfpro/config");
+    if(cfg&&typeof cfg==="object"){
+      state.config=cfg;
+      if(!savedSkin&&cfg.default_skin)applySkin(cfg.default_skin);
+      if(cfg.notice){
+        const bar=document.getElementById("notice-bar");
+        if(bar){bar.textContent=cfg.notice;bar.style.display="block"}
+      }
+    }
+  }catch(e){}
+  try{
+    const d=await fetchJSON("/api/nodes");
+    state.nodes=d.nodes||[];state.loaded=true;
+  }catch(e){
+    state.error=e.message||"加载失败";state.loaded=false;
+  }
+  if(detailId!==null){
+    document.getElementById("list-box").style.display="none";
+    document.getElementById("detail-box").style.display="block";
+    renderDetail();
+    if(state.loaded)loadDetail();
+  }else{
+    let view="card";
+    try{view=localStorage.getItem("monitor_preferred_view")||"card"}catch(e){}
+    if(!["card","table","map"].includes(view))view="card";
+    renderList();
+    switchView(view);
+  }
+  if(state.loaded){loadPingBadges();connectWs()}
+}
+document.addEventListener("DOMContentLoaded",init);
+</script>
+</body>
+</html>

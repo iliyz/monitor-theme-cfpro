@@ -1,0 +1,58 @@
+{
+  "name": "CF Pro Style",
+  "short": "cfpro",
+  "description": "直接使用 CF-Server-Monitor-Pro（作者 huilang，经作者许可）原版 CSS/JS 的公开页主题，数据层适配 Monitor hub。五套皮肤：默认浅色、GitHub 暗色、新粗野主义黄（默认）、蓝色玻璃、赛博朋克。卡片/表格/地图三视图，节点详情含历史图表。",
+  "version": "1.2.4",
+  "author": "iliy",
+  "url": "",
+  "config": [
+    {
+      "key": "notice",
+      "type": "text",
+      "label": "公告文本（留空不显示）",
+      "default": ""
+    },
+    {
+      "key": "default_skin",
+      "type": "select",
+      "label": "默认皮肤",
+      "default": "theme3",
+      "options": [
+        {
+          "value": "theme1",
+          "label": "默认浅色"
+        },
+        {
+          "value": "theme2",
+          "label": "GitHub 暗色"
+        },
+        {
+          "value": "theme3",
+          "label": "新粗野主义黄"
+        },
+        {
+          "value": "theme4",
+          "label": "蓝色玻璃"
+        },
+        {
+          "value": "theme5",
+          "label": "赛博朋克"
+        }
+      ]
+    },
+    {
+      "key": "history_offset_rx",
+      "type": "number",
+      "label": "历史流量基准 入（字节）",
+      "default": 0,
+      "help": "历史流量基准（字节）：显示 = 基准 + hub 累计；从旧探针迁移时填旧累计减同步时 hub 已累计量"
+    },
+    {
+      "key": "history_offset_tx",
+      "type": "number",
+      "label": "历史流量基准 出（字节）",
+      "default": 0,
+      "help": "历史流量基准（字节）：显示 = 基准 + hub 累计；从旧探针迁移时填旧累计减同步时 hub 已累计量"
+    }
+  ]
+}
